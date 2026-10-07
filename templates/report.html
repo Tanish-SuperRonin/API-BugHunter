@@ -1,0 +1,665 @@
+{% extends "base.html" %}
+{% block title %}Audit Report #{{ scan.id }} — API BugHunter{% endblock %}
+{% block extra_css %}
+<style>
+/* Score Hero */
+.score-hero {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.score-block {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 22px;
+  text-align: left;
+  position: relative;
+  transition: transform 0.15s ease;
+  box-shadow: var(--shadow-sm);
+}
+.score-block-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.score-block .s-lbl {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-dim);
+  font-weight: 700;
+}
+.score-block .s-val {
+  font-size: 2.2rem;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  line-height: 1.1;
+  margin-bottom: 8px;
+}
+.score-block .s-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.progress-bar {
+  height: 6px;
+  background: var(--bg-sunken);
+  border-radius: 9999px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.6s ease;
+}
+
+/* Metadata Bar */
+.report-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 18px;
+  margin-bottom: 24px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.report-meta-items {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.report-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.report-meta-item svg { width: 15px; height: 15px; color: var(--text-dim); }
+
+/* Executive Summary Box */
+.summary-panel {
+  border-radius: var(--radius-md);
+  padding: 22px 24px;
+  margin-bottom: 24px;
+  border: 1px solid var(--border);
+}
+.summary-panel.critical {
+  background: rgba(244, 63, 94, 0.08);
+  border-color: rgba(244, 63, 94, 0.3);
+}
+.summary-panel.warning {
+  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+.summary-panel.good {
+  background: rgba(59, 130, 246, 0.08);
+  border-color: rgba(59, 130, 246, 0.25);
+}
+.summary-panel.excellent {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+.summary-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.summary-header h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.summary-list {
+  margin-left: 20px;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  line-height: 1.8;
+}
+.summary-list li {
+  margin-bottom: 4px;
+}
+
+/* Module Accordions */
+.module-block { margin-bottom: 14px; }
+.mod-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+.mod-header:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-light);
+}
+.mod-header.collapsed {
+  border-radius: var(--radius-md);
+}
+.mod-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.mod-chevron {
+  width: 18px;
+  height: 18px;
+  color: var(--text-dim);
+  transition: transform 0.2s ease;
+}
+.mod-header.collapsed .mod-chevron {
+  transform: rotate(-90deg);
+}
+.mod-header-right { display: flex; gap: 8px; align-items: center; }
+
+.mod-body {
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-sunken);
+}
+
+/* Findings Rows */
+.finding-row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 14px;
+  align-items: start;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(30, 41, 59, 0.7);
+  transition: background 0.15s ease;
+  background: var(--bg-card);
+}
+.finding-row:last-child { border-bottom: none; }
+.finding-row:hover { background: var(--bg-card-hover); }
+.finding-row.is-fail { border-left: 3px solid var(--danger); }
+.finding-row.is-pass { border-left: 3px solid var(--success); }
+.finding-row.is-error { border-left: 3px solid var(--text-dim); }
+
+.f-status-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+.f-status-icon svg { width: 12px; height: 12px; stroke-width: 2.5; }
+.is-pass .f-status-icon { background: var(--success-subtle); color: var(--success); }
+.is-fail .f-status-icon { background: var(--danger-subtle); color: var(--danger); }
+.is-error .f-status-icon { background: rgba(148,163,184,0.1); color: var(--text-muted); }
+
+.f-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-main);
+  margin-bottom: 4px;
+}
+.f-endpoint {
+  font-size: 0.76rem;
+  color: #93c5fd;
+  font-family: 'JetBrains Mono', monospace;
+  margin-bottom: 6px;
+  background: var(--bg-sunken);
+  padding: 2px 8px;
+  border-radius: 4px;
+  display: inline-block;
+  border: 1px solid var(--border-subtle);
+}
+.f-evidence {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin-top: 6px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-family: 'JetBrains Mono', monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.f-remediation {
+  font-size: 0.78rem;
+  color: #bae6fd;
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(14, 165, 233, 0.25);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.45;
+}
+.f-remediation svg {
+  width: 14px;
+  height: 14px;
+  color: var(--info);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* Severity Badges */
+.sev-badge {
+  padding: 3px 9px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  text-transform: uppercase;
+  font-family: 'JetBrains Mono', monospace;
+}
+.sev-critical { background: var(--critical-subtle); color: #fb7185; border: 1px solid var(--critical-border); }
+.sev-high     { background: var(--danger-subtle);   color: #f87171; border: 1px solid var(--danger-border); }
+.sev-medium   { background: var(--warning-subtle);  color: #fbbf24; border: 1px solid var(--warning-border); }
+.sev-low      { background: var(--info-subtle);     color: #38bdf8; border: 1px solid var(--info-border); }
+.sev-info     { background: rgba(148,163,184,0.08); color: var(--text-muted); border: 1px solid var(--border); }
+
+/* Rate limit stats */
+.rl-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  padding: 18px 20px 0;
+}
+.rl-stat {
+  text-align: center;
+  padding: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.rl-stat .v { font-size: 1.6rem; font-weight: 800; margin-bottom: 2px; line-height: 1.1; }
+.rl-stat .l { font-size: 0.7rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.6px; font-weight: 700; }
+.ramp-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 20px;
+  border-bottom: 1px solid rgba(30, 41, 59, 0.5);
+  font-size: 0.82rem;
+  background: var(--bg-card);
+}
+.ramp-row:last-child { border-bottom: none; }
+
+@media print {
+  .sidebar, .header-actions, .btn { display: none !important; }
+  .main { margin-left: 0 !important; max-width: 100% !important; padding: 0 !important; }
+  body { background: #fff !important; color: #000 !important; }
+  .card, .panel, .score-block, .mod-header, .finding-row { background: #fff !important; border-color: #ccc !important; color: #000 !important; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Security Audit Report <span style="color:var(--text-dim);font-weight:500;font-family:'JetBrains Mono'">#{{ scan.id }}</span></h2>
+    <p class="sub" style="font-family:'JetBrains Mono',monospace;color:#93c5fd">{{ scan.target_url }}</p>
+  </div>
+  <div class="header-actions">
+    <button type="button" class="btn btn-ghost btn-sm" onclick="window.print()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
+      </svg>
+      Export / Print
+    </button>
+    <a href="/scan?url={{ scan.target_url }}" class="btn btn-secondary btn-sm">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+      </svg>
+      Re-run Audit
+    </a>
+    <a href="/history" class="btn btn-ghost btn-sm">Scan History</a>
+    <form method="POST" action="/scan/{{ scan.id }}/delete" style="display:inline"
+          onsubmit="return confirm('Delete scan #{{ scan.id }}? This action cannot be reversed.')">
+      <input type="hidden" name="next" value="/history">
+      <button type="submit" class="btn btn-danger btn-sm" title="Delete record">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Score Hero -->
+<div class="score-hero">
+  <!-- Pass Rate -->
+  <div class="score-block">
+    <div class="score-block-top">
+      <div class="s-lbl">Compliance Pass Rate</div>
+      <span class="badge {% if security_status=='excellent' %}badge-pass{% elif security_status in ['good','warning'] %}badge-warn{% else %}badge-fail{% endif %}">
+        {{ pass_rate }}
+      </span>
+    </div>
+    <div class="s-val" style="color:{% if security_status=='excellent' %}var(--success){% elif security_status in ['good','warning'] %}var(--warning){% else %}var(--danger){% endif %}">
+      {{ pass_rate }}
+    </div>
+    <div class="s-sub">Security checks passed</div>
+    <div class="progress-bar">
+      <div class="progress-fill"
+           style="width:{{ pass_rate }};
+                  background:{{ 'var(--success)' if security_status=='excellent'
+                    else 'var(--warning)' if security_status in ['good','warning']
+                    else 'var(--danger)' }}">
+      </div>
+    </div>
+  </div>
+
+  <!-- Passed -->
+  <div class="score-block">
+    <div class="score-block-top">
+      <div class="s-lbl">Passed Checks</div>
+      <span class="badge badge-pass">Secure</span>
+    </div>
+    <div class="s-val" style="color:var(--success)">{{ scan.passed_checks }}</div>
+    <div class="s-sub">Controls validated secure</div>
+    <div class="progress-bar">
+      <div class="progress-fill" style="width:100%;background:var(--success)"></div>
+    </div>
+  </div>
+
+  <!-- Failed -->
+  <div class="score-block">
+    <div class="score-block-top">
+      <div class="s-lbl">Vulnerabilities Found</div>
+      <span class="badge {% if scan.failed_checks > 0 %}badge-fail{% else %}badge-pass{% endif %}">
+        {{ scan.failed_checks }} Issues
+      </span>
+    </div>
+    <div class="s-val" style="color:{% if scan.failed_checks > 0 %}var(--danger){% else %}var(--success){% endif %}">
+      {{ scan.failed_checks }}
+    </div>
+    <div class="s-sub">Remediation required</div>
+    <div class="progress-bar">
+      <div class="progress-fill" style="width:{% if scan.failed_checks > 0 %}100%{% else %}0%{% endif %};background:var(--danger)"></div>
+    </div>
+  </div>
+
+  <!-- Risk Score -->
+  <div class="score-block">
+    <div class="score-block-top">
+      <div class="s-lbl">Calculated Threat Index</div>
+      <span class="badge {% if risk_score < 30 %}badge-pass{% elif risk_score < 60 %}badge-warn{% else %}badge-fail{% endif %}">
+        {% if risk_score < 30 %}Low Risk{% elif risk_score < 60 %}Moderate{% else %}Critical{% endif %}
+      </span>
+    </div>
+    <div class="s-val"
+         style="color:{{ 'var(--success)' if risk_score < 30
+                          else 'var(--warning)' if risk_score < 60
+                          else 'var(--danger)' }}">
+      {{ risk_score }}<span style="font-size:0.4em;color:var(--text-dim);font-weight:600">/100</span>
+    </div>
+    <div class="s-sub">Overall risk exposure</div>
+    <div class="progress-bar">
+      <div class="progress-fill"
+           style="width:{{ risk_score }}%;
+                  background:{{ 'var(--success)' if risk_score < 30
+                    else 'var(--warning)' if risk_score < 60 else 'var(--danger)' }}">
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Metadata Strip -->
+<div class="report-meta-bar">
+  <div class="report-meta-items">
+    <div class="report-meta-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/></svg>
+      Profile: <strong style="color:var(--text-main)">{{ scan.profile_name or 'Manual Entry' }}</strong>
+    </div>
+    <div class="report-meta-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      Timestamp: <strong style="color:var(--text-main)">{{ scan.scan_date[:16] }}</strong>
+    </div>
+    <div class="report-meta-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      Evaluated: <strong style="color:var(--text-main)">{{ scan.total_checks }} total checks</strong>
+    </div>
+  </div>
+  <div>
+    <span class="badge badge-neutral" style="font-family:'JetBrains Mono'">Auditor Engine: API BugHunter v2.4</span>
+  </div>
+</div>
+
+<!-- Executive Summary Panel -->
+<div class="summary-panel {{ security_status }}">
+  <div class="summary-header">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+         style="width:20px;height:20px;color:{{ 'var(--success)' if security_status=='excellent' else 'var(--danger)' if security_status=='critical' else 'var(--warning)' }}">
+      {% if security_status == 'excellent' %}
+        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+      {% else %}
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+      {% endif %}
+    </svg>
+    <h3>
+      {% if security_status == 'excellent' %}
+        Executive Summary: All Security Posture Checks Passed
+      {% else %}
+        Executive Action Required: {{ scan.failed_checks }} Security Finding{% if scan.failed_checks != 1 %}s{% endif %} Detected
+      {% endif %}
+    </h3>
+  </div>
+
+  {% if security_status == 'excellent' %}
+    <p style="color:var(--text-muted);font-size:0.86rem;line-height:1.6">
+      Target API demonstrates high alignment with security best practices. Authentication enforcement, rate-limiting, CORS access limits, and injection guards are operational. Continue running recurring audits to detect regressions.
+    </p>
+  {% else %}
+    <p style="color:var(--text-muted);font-size:0.84rem;margin-bottom:12px">
+      Immediate architectural and configuration remediations recommended to mitigate potential exploitation risks:
+    </p>
+    <ul class="summary-list">
+      {% for mod_name, findings in by_module.items() %}
+        {% for f in findings if f.status == 'FAIL' and f.remediation %}
+          <li>{{ f.remediation }}</li>
+        {% endfor %}
+      {% endfor %}
+      {% for rl in rate_limit_results if not rl.rate_limit_detected %}
+        <li>Enforce strict request rate-limiting on endpoint <code>{{ rl.endpoint }}</code> to prevent brute-force attacks and resource exhaustion.</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</div>
+
+<!-- Findings Grouped by Module -->
+<div class="card-title" style="margin-bottom:14px">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+  </svg>
+  Audit Findings by Module
+</div>
+
+{% if by_module %}
+  {% for mod_name, findings in by_module.items() %}
+    {% set m_pass = findings | selectattr('status','eq','PASS') | list | length %}
+    {% set m_fail = findings | selectattr('status','eq','FAIL') | list | length %}
+    <div class="module-block">
+      <div class="mod-header" id="hdr-{{ loop.index }}" onclick="toggleMod('{{ loop.index }}')">
+        <div class="mod-header-left">
+          <svg class="mod-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+          <span>
+            {% if mod_name == 'HeaderAudit'      %}Header Security Audit
+            {% elif mod_name == 'AuthValidation' %}Authentication Enforcement
+            {% elif mod_name == 'BOLA'           %}BOLA / IDOR Probing
+            {% elif mod_name == 'JWT'            %}JWT Cryptographic Analysis
+            {% elif mod_name == 'CORS'           %}CORS Cross-Origin Policy
+            {% elif mod_name == 'SensitiveData'  %}Sensitive Data & PII Exposure
+            {% elif mod_name == 'InputFuzzer'    %}Input Fuzzing & Injection
+            {% elif mod_name == 'MethodTampering'%}HTTP Method Tampering
+            {% else %}{{ mod_name }}{% endif %}
+          </span>
+        </div>
+        <div class="mod-header-right">
+          <span class="badge badge-pass">{{ m_pass }} Passed</span>
+          {% if m_fail > 0 %}
+            <span class="badge badge-fail">{{ m_fail }} Failed</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="mod-body" id="body-{{ loop.index }}">
+        {% for f in findings %}
+        <div class="finding-row {% if f.status == 'PASS' %}is-pass{% elif f.status == 'FAIL' %}is-fail{% else %}is-error{% endif %}">
+          <div class="f-status-icon">
+            {% if f.status == 'PASS' %}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            {% elif f.status == 'FAIL' %}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            {% else %}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            {% endif %}
+          </div>
+          <div>
+            <div class="f-title">{{ f.title }}</div>
+            {% if f.endpoint and f.endpoint != 'JWT token' %}
+              <div class="f-endpoint">{{ f.endpoint }}</div>
+            {% endif %}
+            {% if f.evidence and f.status != 'PASS' %}
+              <div class="f-evidence"><strong>Evidence:</strong> {{ f.evidence }}</div>
+            {% endif %}
+            {% if f.remediation %}
+              <div class="f-remediation">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span><strong>Recommendation:</strong> {{ f.remediation }}</span>
+              </div>
+            {% endif %}
+          </div>
+          <div>
+            {% if f.severity == 'CRITICAL' %}
+              <span class="sev-badge sev-critical">Critical</span>
+            {% elif f.severity == 'HIGH' %}
+              <span class="sev-badge sev-high">High</span>
+            {% elif f.severity == 'MEDIUM' %}
+              <span class="sev-badge sev-medium">Medium</span>
+            {% elif f.severity == 'LOW' %}
+              <span class="sev-badge sev-low">Low</span>
+            {% else %}
+              <span class="sev-badge sev-info">Info</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endfor %}
+{% endif %}
+
+<!-- Rate Limiting Telemetry -->
+{% if rate_limit_results %}
+  {% for rl in rate_limit_results %}
+  <div class="module-block" style="margin-top:20px">
+    <div class="mod-header" id="hdr-rl{{ loop.index }}" onclick="toggleMod('rl{{ loop.index }}')">
+      <div class="mod-header-left">
+        <svg class="mod-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+        <span>Rate Limiting Stress Test</span>
+        <span style="color:var(--text-dim);font-weight:400;font-size:0.8rem;font-family:'JetBrains Mono'">— {{ rl.endpoint }}</span>
+      </div>
+      <div class="mod-header-right">
+        {% if rl.rate_limit_detected %}
+          <span class="badge badge-pass">Throttling Active</span>
+        {% else %}
+          <span class="badge badge-fail">No Limit Detected</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="mod-body" id="body-rl{{ loop.index }}">
+      <div class="rl-stats">
+        <div class="rl-stat">
+          <div class="v" style="color:var(--text-main)">{{ rl.total_requests }}</div>
+          <div class="l">Total Sent</div>
+        </div>
+        <div class="rl-stat">
+          <div class="v" style="color:var(--success)">{{ rl.responses_200 }}</div>
+          <div class="l">200 Success</div>
+        </div>
+        <div class="rl-stat">
+          <div class="v" style="color:{{ 'var(--success)' if rl.responses_429 > 0 else 'var(--danger)' }}">
+            {{ rl.responses_429 }}
+          </div>
+          <div class="l">429 Throttled</div>
+        </div>
+        <div class="rl-stat">
+          <div class="v" style="color:#93c5fd">{{ rl.avg_response_ms | round(0) | int }}ms</div>
+          <div class="l">Avg Latency</div>
+        </div>
+      </div>
+
+      <!-- Ramp-Up Stages -->
+      {% if rl.ramp_up_steps %}
+        {% set steps = rl.ramp_up_steps | from_json %}
+        {% if steps %}
+        <div style="padding:16px 20px 6px">
+          <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.8px;color:var(--text-dim);font-weight:700">
+            Incremental Ramp-Up Progression
+          </div>
+        </div>
+        {% for s in steps %}
+        <div class="ramp-row">
+          <span>
+            {% if s.limited %}
+              <span class="badge badge-warn">Throttled</span>
+            {% else %}
+              <span class="badge badge-pass">OK</span>
+            {% endif %}
+          </span>
+          <span style="font-weight:600;color:var(--text-main)">Stage {{ s.step }}</span>
+          <span style="color:var(--text-muted)">{{ s.threads }} thread(s)</span>
+          <span style="color:var(--text-muted)">{{ s.requests }} requests</span>
+          <span style="color:{{ 'var(--warning)' if s['429s_in_step'] > 0 else 'var(--text-dim)' }};font-family:'JetBrains Mono'">
+            {{ s['429s_in_step'] }} x 429 status
+          </span>
+        </div>
+        {% endfor %}
+        {% endif %}
+      {% endif %}
+
+      <div style="margin:16px 20px;padding:12px 16px;border-radius:var(--radius-sm);font-size:0.84rem;
+        background:{{ 'var(--success-subtle)' if rl.rate_limit_detected else 'var(--danger-subtle)' }};
+        border:1px solid {{ 'var(--success-border)' if rl.rate_limit_detected else 'var(--danger-border)' }};
+        color:{{ '#34d399' if rl.rate_limit_detected else '#f87171' }};">
+        <strong>Telemetry Verdict:</strong> {{ rl.detail }}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleMod(id) {
+  const body = document.getElementById('body-' + id);
+  const hdr  = document.getElementById('hdr-'  + id);
+  const open = body.style.display !== 'none';
+  body.style.display = open ? 'none' : '';
+  hdr.classList.toggle('collapsed', open);
+}
+</script>
+{% endblock %}

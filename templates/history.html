@@ -1,0 +1,346 @@
+{% extends "base.html" %}
+{% block title %}Scan History — API BugHunter{% endblock %}
+{% block extra_css %}
+<style>
+.history-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.search-box-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 240px;
+}
+.search-box-wrap svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+.history-toolbar input {
+  padding-left: 36px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  padding-top: 9px;
+  padding-bottom: 9px;
+  font-size: 0.85rem;
+  width: 100%;
+  transition: all 0.15s ease;
+}
+.history-toolbar select {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  padding: 9px 14px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+.history-toolbar input:focus,
+.history-toolbar select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+.count-tag {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  background: var(--bg-card);
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.risk-bar-wrap {
+  width: 70px;
+  height: 5px;
+  background: var(--bg-sunken);
+  border-radius: 9999px;
+  overflow: hidden;
+  margin-top: 5px;
+}
+.risk-bar-fill { height: 100%; border-radius: 9999px; }
+
+.url-cell {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-main);
+  font-size: 0.84rem;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-top: 24px;
+}
+.ss-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  text-align: center;
+}
+.ss-card .v {
+  font-size: 1.8rem;
+  font-weight: 800;
+  line-height: 1.1;
+  margin-bottom: 4px;
+}
+.ss-card .l {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-dim);
+  font-weight: 700;
+}
+
+.empty-hist {
+  text-align: center;
+  padding: 64px 32px;
+  color: var(--text-muted);
+}
+.empty-hist .e-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--primary-subtle);
+  border: 1px solid var(--primary-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+  color: var(--primary);
+}
+.empty-hist .e-icon svg { width: 26px; height: 26px; }
+.empty-hist p { font-size: 0.88rem; margin-bottom: 22px; color: var(--text-muted); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Scan History & Telemetry</h2>
+    <p class="sub">Complete archive of past API security assessments and vulnerability reports</p>
+  </div>
+  <div class="header-actions">
+    <a href="/scan" class="btn btn-primary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="16"/>
+        <line x1="8" y1="12" x2="16" y2="12"/>
+      </svg>
+      New Audit Scan
+    </a>
+  </div>
+</div>
+
+{% if scans %}
+
+<div class="history-toolbar">
+  <div class="search-box-wrap">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+    </svg>
+    <input type="text" id="q" placeholder="Filter by endpoint URL or profile name..." oninput="applyFilter()">
+  </div>
+
+  <select id="riskFilter" onchange="applyFilter()">
+    <option value="">All Risk Levels</option>
+    <option value="low">Low Risk (&lt; 30)</option>
+    <option value="med">Medium Risk (30–59)</option>
+    <option value="high">High Risk (60+)</option>
+  </select>
+
+  <select id="resultFilter" onchange="applyFilter()">
+    <option value="">All Audit Results</option>
+    <option value="clean">Clean (No Findings)</option>
+    <option value="fail">Vulnerabilities Detected</option>
+  </select>
+
+  <span class="count-tag" id="rowCount">{{ scans | length }} Audits Recorded</span>
+</div>
+
+<div class="card" style="padding:0;overflow:hidden">
+  <div class="table-responsive">
+    <table id="histTable">
+      <thead>
+        <tr>
+          <th style="width:60px">#ID</th>
+          <th>Target API Endpoint</th>
+          <th>Profile</th>
+          <th>Timestamp</th>
+          <th>Checks</th>
+          <th>Passed</th>
+          <th>Findings</th>
+          <th>Risk Score</th>
+          <th>Pass Rate</th>
+          <th style="text-align:right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for s in scans %}
+        {% set risk = s.risk_score | default(0) %}
+        {% set rate = ((s.passed_checks / s.total_checks) * 100) | round(0) | int if s.total_checks else 0 %}
+        {% set risk_cls = 'low' if risk < 30 else ('med' if risk < 60 else 'high') %}
+        <tr data-url="{{ s.target_url | lower }}"
+            data-profile="{{ (s.profile_name or '') | lower }}"
+            data-risk="{{ risk_cls }}"
+            data-hasfail="{{ 'fail' if s.failed_checks > 0 else 'clean' }}">
+          <td>
+            <span style="font-family:'JetBrains Mono';font-size:0.78rem;color:var(--text-dim);font-weight:600">
+              #{{ s.id }}
+            </span>
+          </td>
+          <td>
+            <span class="url-cell" title="{{ s.target_url }}">{{ s.target_url }}</span>
+          </td>
+          <td>
+            {% if s.profile_name %}
+              <span class="badge badge-neutral">{{ s.profile_name }}</span>
+            {% else %}
+              <span style="color:var(--text-dim);font-size:0.8rem">—</span>
+            {% endif %}
+          </td>
+          <td style="color:var(--text-dim);font-size:0.8rem;white-space:nowrap">
+            {{ s.scan_date[:16] }}
+          </td>
+          <td><strong style="color:var(--text-main)">{{ s.total_checks }}</strong></td>
+          <td><span class="badge badge-pass">{{ s.passed_checks }}</span></td>
+          <td>
+            {% if s.failed_checks > 0 %}
+              <span class="badge badge-fail">{{ s.failed_checks }} Issues</span>
+            {% else %}
+              <span class="badge badge-pass">0 Issues</span>
+            {% endif %}
+          </td>
+          <td>
+            <div style="font-size:0.82rem;font-weight:700;font-family:'JetBrains Mono';
+              color:{{ 'var(--success)' if risk < 30 else 'var(--warning)' if risk < 60 else 'var(--danger)' }}">
+              {{ risk }} / 100
+            </div>
+            <div class="risk-bar-wrap">
+              <div class="risk-bar-fill" style="
+                width: {{ risk }}%;
+                background: {{ 'var(--success)' if risk < 30 else 'var(--warning)' if risk < 60 else 'var(--danger)' }}">
+              </div>
+            </div>
+          </td>
+          <td>
+            <span style="font-size:0.86rem;font-weight:700;font-family:'JetBrains Mono';
+              color:{{ 'var(--success)' if rate == 100 else 'var(--warning)' if rate >= 60 else 'var(--danger)' }}">
+              {{ rate }}%
+            </span>
+          </td>
+          <td style="text-align:right">
+            <div style="display:inline-flex;gap:6px;align-items:center">
+              <a href="/report/{{ s.id }}" class="btn btn-secondary btn-xs">
+                Report →
+              </a>
+              <form method="POST" action="/scan/{{ s.id }}/delete"
+                    onsubmit="return confirm('Delete scan #{{ s.id }}? This cannot be undone.')"
+                    style="display:inline">
+                <input type="hidden" name="next" value="/history">
+                <button type="submit" class="btn btn-danger btn-xs" title="Delete scan record">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Summary Strip -->
+{% set total_scans = scans | length %}
+{% set clean_count = scans | selectattr('failed_checks', 'eq', 0) | list | length %}
+{% set denom       = [scans | sum(attribute='total_checks'), 1] | max %}
+{% set avg_rate    = ((scans | sum(attribute='passed_checks') / denom) * 100) | round(0) | int %}
+{% set high_risk   = scans | selectattr('risk_score', 'ge', 60) | list | length %}
+
+<div class="summary-strip">
+  <div class="ss-card">
+    <div class="v" style="color:#93c5fd">{{ total_scans }}</div>
+    <div class="l">Total Audits</div>
+  </div>
+  <div class="ss-card">
+    <div class="v" style="color:var(--success)">{{ clean_count }}</div>
+    <div class="l">Clean Targets</div>
+  </div>
+  <div class="ss-card">
+    <div class="v" style="color:var(--warning)">{{ avg_rate }}%</div>
+    <div class="l">Average Pass Rate</div>
+  </div>
+  <div class="ss-card">
+    <div class="v" style="color:var(--danger)">{{ high_risk }}</div>
+    <div class="l">High Risk Targets</div>
+  </div>
+</div>
+
+{% else %}
+<div class="card">
+  <div class="empty-hist">
+    <div class="e-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+      </svg>
+    </div>
+    <h3 style="color:var(--text-main);font-size:1.05rem;margin-bottom:6px">No Scan History Available</h3>
+    <p>Run your first API security audit to begin tracking vulnerabilities and compliance over time.</p>
+    <a href="/scan" class="btn btn-primary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
+      </svg>
+      Execute New Scan
+    </a>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function applyFilter() {
+  const q      = document.getElementById('q').value.toLowerCase();
+  const risk   = document.getElementById('riskFilter').value;
+  const result = document.getElementById('resultFilter').value;
+  let visible  = 0;
+
+  document.querySelectorAll('#histTable tbody tr').forEach(row => {
+    const url     = row.dataset.url     || '';
+    const profile = row.dataset.profile || '';
+    const riskCls = row.dataset.risk    || '';
+    const hasFail = row.dataset.hasfail || '';
+
+    const matchQ = !q      || url.includes(q) || profile.includes(q);
+    const matchR = !risk   || riskCls === risk;
+    const matchF = !result || hasFail === result;
+
+    const show = matchQ && matchR && matchF;
+    row.style.display = show ? '' : 'none';
+    if (show) visible++;
+  });
+
+  const tag = document.getElementById('rowCount');
+  if (tag) tag.textContent = visible + ' Audits Shown';
+}
+</script>
+{% endblock %}

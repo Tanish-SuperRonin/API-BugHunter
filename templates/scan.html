@@ -1,0 +1,731 @@
+{% extends "base.html" %}
+{% block title %}New Scan — API BugHunter{% endblock %}
+{% block extra_css %}
+<style>
+.step-container {
+  margin-bottom: 24px;
+}
+.step-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.step-num {
+  width: 26px;
+  height: 26px;
+  background: var(--primary-subtle);
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #93c5fd;
+  flex-shrink: 0;
+  font-family: 'JetBrains Mono', monospace;
+}
+.step-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.2px;
+}
+.step-subtitle {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  margin-left: auto;
+}
+
+/* Tabs */
+.tab-row {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 20px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px;
+}
+.tab-btn {
+  padding: 8px 18px;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.tab-btn svg { width: 14px; height: 14px; }
+.tab-btn.active {
+  background: var(--bg-card);
+  color: var(--text-main);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+
+/* Module Grid */
+.module-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.module-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.mod-card {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  position: relative;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+}
+.mod-card:hover {
+  border-color: var(--border-light);
+  background: var(--bg-card);
+}
+.mod-card.selected {
+  border-color: rgba(59, 130, 246, 0.5);
+  background: rgba(59, 130, 246, 0.06);
+}
+.mod-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+.mod-icon-wrap {
+  width: 32px;
+  height: 32px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #93c5fd;
+  transition: all 0.15s ease;
+}
+.mod-card.selected .mod-icon-wrap {
+  background: var(--primary-subtle);
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+.mod-icon-wrap svg { width: 16px; height: 16px; }
+
+.mod-owasp {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  font-family: 'JetBrains Mono', monospace;
+  background: rgba(255,255,255,0.04);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+}
+.mod-name {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 5px;
+}
+.mod-desc {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.mod-check-indicator {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--border-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-card);
+  transition: all 0.15s ease;
+}
+.mod-card.selected .mod-check-indicator {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.mod-card input[type=checkbox] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Rate limit styling */
+.rl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.rl-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+.custom-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.custom-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.custom-toggle span {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* Submit bar */
+.submit-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.submit-bar .hint {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  margin-left: auto;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Launch Security Audit</h2>
+    <p class="sub">Configure and execute comprehensive vulnerability scans against target API endpoints</p>
+  </div>
+  <div class="header-actions">
+    <a href="/profiles" class="btn btn-ghost btn-sm">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="20" height="8" x="2" y="2" rx="2" ry="2"/>
+        <rect width="20" height="8" x="2" y="14" rx="2" ry="2"/>
+      </svg>
+      Manage API Profiles
+    </a>
+  </div>
+</div>
+
+<div class="alert alert-warn">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+    <line x1="12" y1="9" x2="12" y2="13"/>
+    <line x1="12" y1="17" x2="12.01" y2="17"/>
+  </svg>
+  <div>
+    <strong>Authorised Testing Notice:</strong> Ensure you have explicit authorization to audit the designated target API. Security assessments may generate intensive request traffic and fuzzing payloads.
+  </div>
+</div>
+
+{% if error %}
+<div class="alert alert-danger">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+  </svg>
+  <div>{{ error }}</div>
+</div>
+{% endif %}
+
+<form method="POST" id="scanForm" onsubmit="handleScanSubmit()">
+
+  <!-- Step 1: Target Definition -->
+  <div class="panel step-container">
+    <div class="step-header">
+      <div class="step-num">01</div>
+      <div class="step-title">Target API Specification</div>
+      <div class="step-subtitle">Base URL & Authentication</div>
+    </div>
+
+    <div class="tab-row">
+      <button type="button" class="tab-btn active" onclick="switchTab('manual', this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        Manual Configuration
+      </button>
+      <button type="button" class="tab-btn" onclick="switchTab('profile', this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/></svg>
+        Load From Profile
+      </button>
+    </div>
+
+    <div id="tab-manual" class="tab-pane active">
+      <div class="form-row form-row-2">
+        <div class="form-group">
+          <label>Target Base URL *</label>
+          <input type="url" name="target_url" id="f_url"
+                 placeholder="http://127.0.0.1:5000 or https://api.example.com"
+                 value="{{ request.args.get('url','') }}">
+          <small>HTTP/HTTPS root or API gateway address (local, staging, or production)</small>
+        </div>
+        <div class="form-group">
+          <label>Global Bearer Token <span style="color:var(--text-dim);font-weight:400">(optional)</span></label>
+          <input type="text" name="auth_token" id="f_token"
+                 placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
+          <small>Default JWT or API key used for authenticated probes</small>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label>Custom Request Headers <span style="color:var(--text-dim);font-weight:400">(JSON object)</span></label>
+        <input type="text" name="custom_headers"
+               placeholder='{"X-API-Key":"demo-sec-token","X-Tenant-ID":"stage-01"}'
+               value="{}">
+      </div>
+    </div>
+
+    <div id="tab-profile" class="tab-pane">
+      <div class="form-row form-row-2">
+        <div class="form-group">
+          <label>Select Saved API Profile</label>
+          <select name="profile_name" id="f_profile" onchange="loadProfile(this.value)">
+            <option value="">— Select a profile —</option>
+            {% for p in profiles %}
+            <option value="{{ p.name }}"
+              {% if request.args.get('profile') == p.name %}selected{% endif %}>
+              {{ p.name }} — {{ p.base_url }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group" style="display:flex;align-items:flex-end">
+          <a href="/profiles" class="btn btn-secondary btn-sm" style="height:42px">+ Create New Profile</a>
+        </div>
+      </div>
+      <p id="profile-hint" style="color:var(--text-dim);font-size:0.8rem;margin-top:4px">
+        Selecting a profile will pre-populate the target URL, authentication, and endpoint inventory.
+      </p>
+    </div>
+  </div>
+
+  <!-- Step 2: Endpoints Inventory -->
+  <div class="panel step-container">
+    <div class="step-header">
+      <div class="step-num">02</div>
+      <div class="step-title">API Endpoint Inventory</div>
+      <div class="step-subtitle">Routing & Permissions Mapping</div>
+    </div>
+    <div class="form-group" style="margin-bottom:0">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <label style="margin-bottom:0">Endpoints Specification (JSON Array)</label>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-ghost btn-xs" onclick="loadMockApiEndpoints()">
+            Load Mock API Sample
+          </button>
+          <button type="button" class="btn btn-ghost btn-xs" onclick="formatEndpointsJson()">
+            Format JSON
+          </button>
+        </div>
+      </div>
+      <textarea name="endpoints" id="f_endpoints" rows="7"
+        placeholder='[
+  {"url": "https://api.example.com/v1/health",      "method": "GET",  "protected": false},
+  {"url": "https://api.example.com/v1/users/me",    "method": "GET",  "protected": true},
+  {"url": "https://api.example.com/v1/messages/42", "method": "GET",  "protected": true},
+  {"url": "https://api.example.com/v1/send",        "method": "POST", "protected": true}
+]'>[]</textarea>
+      <small>
+        Utilized by Auth Enforcement, IDOR/BOLA Prober, Sensitive Data Leakage, and Method Tampering checks. You may specify an optional <code>"token"</code> per item to test multi-role authorization.
+      </small>
+    </div>
+  </div>
+
+  <!-- Step 3: Security Modules Selection -->
+  <div class="panel step-container">
+    <div class="step-header">
+      <div class="step-num">03</div>
+      <div class="step-title">Security Audit Modules</div>
+      <div class="step-subtitle">Active & Passive Probing Modules</div>
+    </div>
+
+    <div class="module-toolbar">
+      <span style="font-size:0.78rem;color:var(--text-dim)">Select auditing modules to execute during this session:</span>
+      <div style="display:flex;gap:8px">
+        <button type="button" class="btn btn-ghost btn-xs" onclick="selectAll(true)">Select All</button>
+        <button type="button" class="btn btn-ghost btn-xs" onclick="selectPresetOwasp()">OWASP Top 10</button>
+        <button type="button" class="btn btn-ghost btn-xs" onclick="selectAll(false)">Clear All</button>
+      </div>
+    </div>
+
+    <div class="module-grid">
+      <!-- 1. Header Audit -->
+      <label class="mod-card selected" data-module="Header Audit" data-owasp="true">
+        <div class="mod-card-top">
+          <div class="mod-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <span class="mod-owasp">OWASP API7</span>
+        </div>
+        <div class="mod-name">Header Security Audit</div>
+        <div class="mod-desc">Validates HSTS, CSP, X-Frame-Options, CORS, and detects server banner leakage.</div>
+        <div class="mod-check-indicator">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <input type="checkbox" name="modules" value="Header Audit" checked
+               onchange="toggleModCard(this)">
+      </label>
+
+      <!-- 2. Authentication Validation -->
+      <label class="mod-card selected" data-module="Authentication Validation" data-owasp="true">
+        <div class="mod-card-top">
+          <div class="mod-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <span class="mod-owasp">OWASP API2</span>
+        </div>
+        <div class="mod-name">Authentication Validation</div>
+        <div class="mod-desc">Verifies 401/403 barrier enforcement on protected endpoints against unauthenticated calls.</div>
+        <div class="mod-check-indicator">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <input type="checkbox" name="modules" value="Authentication Validation" checked
+               onchange="toggleModCard(this)">
+      </label>
+
+      <!-- 3. Rate Limit Testing -->
+      <label class="mod-card selected" data-module="Rate Limit Testing" data-owasp="true">
+        <div class="mod-card-top">
+          <div class="mod-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <span class="mod-owasp">OWASP API4</span>
+        </div>
+        <div class="mod-name">Rate Limiting & Throttling</div>
+        <div class="mod-desc">Concurrent multi-threaded stress testing to verify 429 throttling & anti-DoS safeguards.</div>
+        <div class="mod-check-indicator">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <input type="checkbox" name="modules" value="Rate Limit Testing" checked
+               onchange="toggleModCard(this)">
+      </label>
+
+      <!-- 4. BOLA / IDOR Detection -->
+      <label class="mod-card selected" data-module="BOLA / IDOR Detection" data-owasp="true">
+        <div class="mod-card-top">
+          <div class="mod-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <span class="mod-owasp">OWASP API1</span>
+        </div>
+        <div class="mod-name">BOLA / IDOR Probing</div>
+        <div class="mod-desc">Probes numeric and UUID object identifiers for unauthorized cross-account access.</div>
+        <div class="mod-check-indicator">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <input type="checkbox" name="modules" value="BOLA / IDOR Detection" checked
+               onchange="toggleModCard(this)">
+      </label>
+
+      <!-- 5. JWT Analysis -->
+      <label class="mod-card selected" data-module="JWT Analysis" data-owasp="true">
+        <div class="mod-card-top">
+          <div class="mod-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          </div>
+          <span class="mod-owasp">OWASP API2</span>
+        </div>
+        <div class="mod-name">JWT Cryptographic Analysis</div>
+        <div class="mod-desc">Audits algorithm integrity, None-alg flaws, expiration validation, and weak HMAC secrets.</div>
+        <div class="mod-check-indicator">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <input type="checkbox" name="modules" value="JWT Analysis" checked
+               onchange="toggleModCard(this)">
+      </label>
+
+      <!-- 6. CORS Audit -->
+      <label class="mod-card selected" data-module="CORS Audit" data-owasp="true">
+        <div class="mod-card-top">
+          <div class="mod-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </div>
+          <span class="mod-owasp">OWASP API7</span>
+        </div>
+        <div class="mod-name">CORS Misconfiguration</div>
+        <div class="mod-desc">Detects wildcards (*), arbitrary origin reflection, and credential leakage exposure.</div>
+        <div class="mod-check-indicator">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <input type="checkbox" name="modules" value="CORS Audit" checked
+               onchange="toggleModCard(this)">
+      </label>
+
+      <!-- 7. Sensitive Data Exposure -->
+      <label class="mod-card selected" data-module="Sensitive Data Exposure" data-owasp="true">
+        <div class="mod-card-top">
+          <div class="mod-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+          </div>
+          <span class="mod-owasp">OWASP API3</span>
+        </div>
+        <div class="mod-name">Sensitive Data Exposure</div>
+        <div class="mod-desc">Scans payload responses for leaked API keys, tokens, credentials, and customer PII.</div>
+        <div class="mod-check-indicator">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <input type="checkbox" name="modules" value="Sensitive Data Exposure" checked
+               onchange="toggleModCard(this)">
+      </label>
+
+      <!-- 8. Input Fuzzing -->
+      <label class="mod-card selected" data-module="Input Fuzzing" data-owasp="true">
+        <div class="mod-card-top">
+          <div class="mod-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/></svg>
+          </div>
+          <span class="mod-owasp">OWASP API8</span>
+        </div>
+        <div class="mod-name">Input Fuzzing & Injection</div>
+        <div class="mod-desc">Tests SQLi, Reflected XSS, Command Injection, Null Bytes, and Path Traversal strings.</div>
+        <div class="mod-check-indicator">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <input type="checkbox" name="modules" value="Input Fuzzing" checked
+               onchange="toggleModCard(this)">
+      </label>
+
+      <!-- 9. HTTP Method Tampering -->
+      <label class="mod-card selected" data-module="HTTP Method Tampering" data-owasp="true">
+        <div class="mod-card-top">
+          <div class="mod-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          </div>
+          <span class="mod-owasp">OWASP API9</span>
+        </div>
+        <div class="mod-name">HTTP Method Tampering</div>
+        <div class="mod-desc">Probes arbitrary verb injection (HEAD, PUT, DELETE, TRACE, PATCH) for access bypasses.</div>
+        <div class="mod-check-indicator">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <input type="checkbox" name="modules" value="HTTP Method Tampering" checked
+               onchange="toggleModCard(this)">
+      </label>
+    </div>
+  </div>
+
+  <!-- Step 4: Rate Limiting Stress Configuration -->
+  <div class="panel step-container">
+    <div class="step-header">
+      <div class="step-num">04</div>
+      <div class="step-title">Rate Limiting & Concurrency Load</div>
+      <div class="step-subtitle">Stress Testing & Anti-DDoS Profiling</div>
+    </div>
+
+    <div class="form-group" style="margin-bottom:18px">
+      <label>Target Endpoint for Rate-Testing <span style="color:var(--text-dim);font-weight:400">(leave blank to use base target URL)</span></label>
+      <input type="url" name="rl_url" placeholder="http://127.0.0.1:5000/api/v1/profile">
+    </div>
+
+    <div class="rl-grid">
+      <div class="form-group">
+        <label>Total Probe Requests</label>
+        <input type="number" name="rl_requests" value="30" min="1" max="50000">
+        <small>Total HTTP requests sent across threads</small>
+      </div>
+      <div class="form-group">
+        <label>Simulated Concurrent Users</label>
+        <input type="number" name="rl_concurrent" value="5" min="1" max="500">
+        <small>Parallel asynchronous client threads</small>
+      </div>
+      <div class="form-group">
+        <label>Delay Between Requests (ms)</label>
+        <input type="number" name="rl_delay_ms" value="100" min="0">
+        <small>Interval spacing per request thread</small>
+      </div>
+      <div class="form-group">
+        <label>Max Test Window (sec)</label>
+        <input type="number" name="rl_window" value="60" min="5" max="3600">
+        <small>Hard execution ceiling timeout</small>
+      </div>
+      <div class="form-group">
+        <label>Ramp-Up Steps</label>
+        <input type="number" name="rl_ramp_steps" value="5" min="2" max="20">
+        <small>Staged load increments when ramp-up is active</small>
+      </div>
+    </div>
+
+    <div class="rl-toggles">
+      <label class="custom-toggle">
+        <input type="checkbox" name="rl_rotate_ua" id="r_ua" checked>
+        <span>Rotate Random User-Agents</span>
+      </label>
+      <label class="custom-toggle">
+        <input type="checkbox" name="rl_rotate_ip" id="r_ip" checked>
+        <span>Rotate Spoofed X-Forwarded-For IPs</span>
+      </label>
+      <label class="custom-toggle">
+        <input type="checkbox" name="rl_ramp_up" id="r_ramp">
+        <span>Enable Gradual Traffic Ramp-Up</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Step 5: Advanced Module Parameters -->
+  <div class="panel step-container">
+    <div class="step-header">
+      <div class="step-num">05</div>
+      <div class="step-title">Advanced Module Parameters</div>
+      <div class="step-subtitle">Specialized Payload Configurations</div>
+    </div>
+    <div class="form-row form-row-2">
+      <div class="form-group">
+        <label>Standalone JWT Token to Analyze <span style="color:var(--text-dim);font-weight:400">(Module 5)</span></label>
+        <input type="text" name="jwt_token" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
+        <small>Paste encoded JWT token string to audit cryptographic security</small>
+      </div>
+      <div class="form-group">
+        <label>Expected HTTP Methods <span style="color:var(--text-dim);font-weight:400">(Module 9)</span></label>
+        <input type="text" name="allowed_methods" value="GET,POST" placeholder="GET,POST">
+        <small>Comma-separated methods; alternative verbs returning 2xx will be flagged</small>
+      </div>
+    </div>
+    <div class="form-group" style="margin-bottom:0">
+      <label>Fuzzing Categories <span style="color:var(--text-dim);font-weight:400">(Module 8 — blank executes all categories)</span></label>
+      <input type="text" name="fuzz_categories"
+             placeholder="sql_injection, xss, path_traversal, command_injection, format_string, null_byte">
+    </div>
+  </div>
+
+  <!-- Execution Bar -->
+  <div class="submit-bar">
+    <button type="submit" class="btn btn-primary" id="btnLaunch" style="padding:11px 32px;font-size:0.92rem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="5 3 19 12 5 21 5 3"/>
+      </svg>
+      Execute Security Audit
+    </button>
+    <a href="/" class="btn btn-ghost">Cancel</a>
+    <span class="hint">Audit telemetry is committed to local SQLite and immediately viewable in Reports.</span>
+  </div>
+
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+}
+
+function toggleModCard(checkbox) {
+  const card = checkbox.closest('.mod-card');
+  card.classList.toggle('selected', checkbox.checked);
+}
+
+function selectAll(state) {
+  document.querySelectorAll('.mod-card input[type=checkbox]').forEach(cb => {
+    cb.checked = state;
+    cb.closest('.mod-card').classList.toggle('selected', state);
+  });
+}
+
+function selectPresetOwasp() {
+  document.querySelectorAll('.mod-card').forEach(card => {
+    const isOwasp = card.getAttribute('data-owasp') === 'true';
+    const cb = card.querySelector('input[type=checkbox]');
+    cb.checked = isOwasp;
+    card.classList.toggle('selected', isOwasp);
+  });
+}
+
+function loadMockApiEndpoints() {
+  const sample = [
+    {"url": "http://127.0.0.1:5000/api/v1/health", "method": "GET", "protected": false},
+    {"url": "http://127.0.0.1:5000/api/v1/profile", "method": "GET", "protected": true},
+    {"url": "http://127.0.0.1:5000/api/v1/messages", "method": "GET", "protected": true},
+    {"url": "http://127.0.0.1:5000/api/v1/messages/send", "method": "POST", "protected": true},
+    {"url": "http://127.0.0.1:5000/api/v1/admin/stats", "method": "GET", "protected": true}
+  ];
+  document.getElementById('f_endpoints').value = JSON.stringify(sample, null, 2);
+  const urlField = document.getElementById('f_url');
+  if (!urlField.value) {
+    urlField.value = 'http://127.0.0.1:5000';
+  }
+}
+
+function formatEndpointsJson() {
+  const ta = document.getElementById('f_endpoints');
+  try {
+    const val = JSON.parse(ta.value.trim() || '[]');
+    ta.value = JSON.stringify(val, null, 2);
+  } catch (err) {
+    alert("Invalid JSON: " + err.message);
+  }
+}
+
+function handleScanSubmit() {
+  const btn = document.getElementById('btnLaunch');
+  btn.disabled = true;
+  btn.innerHTML = '<span style="display:inline-block;animation:spin 1s linear infinite">⚡</span> Launching Security Audit...';
+}
+
+// Auto-load profile from query param
+const paramProfile = new URLSearchParams(window.location.search).get('profile');
+if (paramProfile) {
+  const sel = document.getElementById('f_profile');
+  if (sel) {
+    sel.value = paramProfile;
+    switchTab('profile', document.querySelectorAll('.tab-btn')[1]);
+    loadProfile(paramProfile);
+  }
+}
+
+function loadProfile(name) {
+  if (!name) return;
+  fetch('/api/profiles/' + encodeURIComponent(name))
+    .then(r => r.json())
+    .then(p => {
+      const u = document.getElementById('f_url');
+      if (u) u.value = p.base_url || '';
+      const t = document.getElementById('f_token');
+      if (t) t.value = p.auth_token || '';
+      const e = document.getElementById('f_endpoints');
+      if (e && p.endpoints && p.endpoints.length) {
+        e.value = JSON.stringify(p.endpoints, null, 2);
+      }
+      const hint = document.getElementById('profile-hint');
+      hint.textContent = '✓ Successfully loaded profile configuration for ' + p.base_url;
+      hint.style.color = 'var(--success)';
+    })
+    .catch(() => {});
+}
+</script>
+{% endblock %}

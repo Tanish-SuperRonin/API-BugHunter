@@ -1,0 +1,402 @@
+{% extends "base.html" %}
+{% block title %}Overview — API BugHunter{% endblock %}
+{% block extra_css %}
+<style>
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.stat-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px 22px;
+  position: relative;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+  box-shadow: var(--shadow-sm);
+}
+.stat-card:hover {
+  border-color: var(--border-light);
+  transform: translateY(-1px);
+}
+.stat-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.stat-card .s-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-dim);
+  font-weight: 700;
+}
+.stat-card .s-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stat-card .s-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.stat-card.c-blue .s-icon  { background: var(--primary-subtle); color: var(--primary); }
+.stat-card.c-green .s-icon { background: var(--success-subtle); color: var(--success); }
+.stat-card.c-red .s-icon   { background: var(--danger-subtle);  color: var(--danger); }
+.stat-card.c-amber .s-icon { background: var(--warning-subtle); color: var(--warning); }
+
+.stat-card .s-value {
+  font-size: 2.1rem;
+  font-weight: 800;
+  letter-spacing: -0.6px;
+  line-height: 1.1;
+  color: var(--text-main);
+  margin-bottom: 6px;
+}
+.stat-card .s-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-section {
+  margin-bottom: 20px;
+}
+.profile-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  color: var(--text-main);
+  text-decoration: none;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+.profile-pill:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--primary);
+  color: #93c5fd;
+}
+.profile-pill .dot {
+  width: 6px;
+  height: 6px;
+  background: var(--success);
+  border-radius: 50%;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
+}
+.profile-add {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+.profile-add:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.risk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+}
+.risk-low    { background: var(--success-subtle); color: #34d399; border: 1px solid var(--success-border); }
+.risk-medium { background: var(--warning-subtle); color: #fbbf24; border: 1px solid var(--warning-border); }
+.risk-high   { background: var(--danger-subtle);  color: #f87171; border: 1px solid var(--danger-border); }
+
+.scan-url {
+  color: var(--text-main);
+  font-size: 0.84rem;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 64px 32px;
+}
+.empty-state .e-icon-wrap {
+  width: 64px;
+  height: 64px;
+  background: var(--primary-subtle);
+  border: 1px solid var(--primary-border);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 18px;
+  color: var(--primary);
+}
+.empty-state .e-icon-wrap svg {
+  width: 30px;
+  height: 30px;
+}
+.empty-state h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 6px;
+}
+.empty-state p {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  max-width: 440px;
+  margin: 0 auto 20px;
+  line-height: 1.5;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Security Posture Overview</h2>
+    <p class="sub">Vulnerability telemetry and compliance audits for your messaging & RCS APIs</p>
+  </div>
+  <div class="header-actions">
+    <a href="/scan" class="btn btn-primary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="16"/>
+        <line x1="8" y1="12" x2="16" y2="12"/>
+      </svg>
+      New Audit Scan
+    </a>
+  </div>
+</div>
+
+{% set total_scans  = scans | length %}
+{% set total_failed = scans | sum(attribute='failed_checks') %}
+{% set total_passed = scans | sum(attribute='passed_checks') %}
+{% set avg_risk     = (scans | sum(attribute='risk_score') / total_scans) | round(0) | int if total_scans else 0 %}
+
+<div class="stats-grid">
+  <!-- Total Scans -->
+  <div class="stat-card c-blue">
+    <div class="stat-card-top">
+      <div class="s-label">Total Audits</div>
+      <div class="s-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="22" y1="12" x2="18" y2="12"/>
+          <line x1="6" y1="12" x2="2" y2="12"/>
+          <line x1="12" y1="6" x2="12" y2="2"/>
+          <line x1="12" y1="22" x2="12" y2="18"/>
+        </svg>
+      </div>
+    </div>
+    <div class="s-value">{{ total_scans }}</div>
+    <div class="s-sub">Completed target scans</div>
+  </div>
+
+  <!-- Passed Checks -->
+  <div class="stat-card c-green">
+    <div class="stat-card-top">
+      <div class="s-label">Passed Checks</div>
+      <div class="s-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+          <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+      </div>
+    </div>
+    <div class="s-value" style="color:var(--success)">{{ total_passed }}</div>
+    <div class="s-sub">Controls validated secure</div>
+  </div>
+
+  <!-- Issues Found -->
+  <div class="stat-card c-red">
+    <div class="stat-card-top">
+      <div class="s-label">Issues Found</div>
+      <div class="s-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+      </div>
+    </div>
+    <div class="s-value" style="color:var(--danger)">{{ total_failed }}</div>
+    <div class="s-sub">Security findings to triage</div>
+  </div>
+
+  <!-- Avg Risk Score -->
+  <div class="stat-card c-amber">
+    <div class="stat-card-top">
+      <div class="s-label">Average Risk Index</div>
+      <div class="s-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+        </svg>
+      </div>
+    </div>
+    <div class="s-value" style="color:{% if avg_risk < 30 %}var(--success){% elif avg_risk < 60 %}var(--warning){% else %}var(--danger){% endif %}">
+      {{ avg_risk }}<span style="font-size:0.45em;color:var(--text-dim);font-weight:600">/100</span>
+    </div>
+    <div class="s-sub">
+      {% if avg_risk < 30 %}
+        <span class="badge badge-pass" style="padding:1px 6px">Low Exposure</span>
+      {% elif avg_risk < 60 %}
+        <span class="badge badge-warn" style="padding:1px 6px">Moderate Exposure</span>
+      {% else %}
+        <span class="badge badge-fail" style="padding:1px 6px">High Exposure</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if profiles %}
+<div class="card profile-section">
+  <div class="card-header" style="margin-bottom:12px">
+    <div class="card-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="20" height="8" x="2" y="2" rx="2" ry="2"/>
+        <rect width="20" height="8" x="2" y="14" rx="2" ry="2"/>
+        <line x1="6" x2="6.01" y1="6" y2="6"/>
+        <line x1="6" x2="6.01" y1="18" y2="18"/>
+      </svg>
+      Saved Profiles — Quick Launch
+    </div>
+    <a href="/profiles" class="btn btn-ghost btn-xs">Manage All →</a>
+  </div>
+  <div class="profile-strip">
+    {% for p in profiles %}
+    <a href="/scan?profile={{ p.name }}" class="profile-pill" title="{{ p.base_url }}">
+      <span class="dot"></span>
+      <span>{{ p.name }}</span>
+      <span style="font-size:0.72rem;color:var(--text-dim);font-family:'JetBrains Mono'">{{ p.endpoints | length }} ep</span>
+    </a>
+    {% endfor %}
+    <a href="/profiles" class="profile-pill profile-add">+ Add Profile</a>
+  </div>
+</div>
+{% endif %}
+
+<div class="card" style="padding:0;overflow:hidden">
+  <div style="padding:18px 24px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:rgba(13,18,32,0.4)">
+    <div class="card-title" style="margin-bottom:0">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <polyline points="12 6 12 12 16 14"/>
+      </svg>
+      Recent Security Scans
+    </div>
+    <a href="/history" class="btn btn-ghost btn-sm">Full History →</a>
+  </div>
+
+  {% if scans %}
+  <div class="table-responsive">
+    <table>
+      <thead>
+        <tr>
+          <th>Target API</th>
+          <th>Profile</th>
+          <th>Date & Time</th>
+          <th>Total Checks</th>
+          <th>Passed</th>
+          <th>Vulnerabilities</th>
+          <th>Risk Score</th>
+          <th style="text-align:right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for s in scans[:10] %}
+        {% set risk = s.risk_score | default(0) %}
+        <tr>
+          <td>
+            <span class="scan-url" title="{{ s.target_url }}">{{ s.target_url }}</span>
+          </td>
+          <td>
+            {% if s.profile_name %}
+              <span class="badge badge-neutral">{{ s.profile_name }}</span>
+            {% else %}
+              <span style="color:var(--text-dim);font-size:0.8rem">—</span>
+            {% endif %}
+          </td>
+          <td style="color:var(--text-dim);font-size:0.8rem;white-space:nowrap">{{ s.scan_date[:16] }}</td>
+          <td><strong style="color:var(--text-main)">{{ s.total_checks }}</strong></td>
+          <td>
+            <span class="badge badge-pass">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              {{ s.passed_checks }}
+            </span>
+          </td>
+          <td>
+            {% if s.failed_checks > 0 %}
+              <span class="badge badge-fail">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                {{ s.failed_checks }} Issues
+              </span>
+            {% else %}
+              <span class="badge badge-pass">Clean (0)</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if risk < 30 %}
+              <span class="risk-pill risk-low">{{ risk }} / 100</span>
+            {% elif risk < 60 %}
+              <span class="risk-pill risk-medium">{{ risk }} / 100</span>
+            {% else %}
+              <span class="risk-pill risk-high">{{ risk }} / 100</span>
+            {% endif %}
+          </td>
+          <td style="text-align:right">
+            <a href="/report/{{ s.id }}" class="btn btn-secondary btn-xs">
+              Report
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% else %}
+  <div class="empty-state">
+    <div class="e-icon-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        <line x1="12" y1="8" x2="12" y2="12"/>
+        <line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+    </div>
+    <h3>No Security Scans Recorded</h3>
+    <p>Get started by pointing API BugHunter at your target API to detect authentication vulnerabilities, IDOR/BOLA leaks, rate-limit failures, and misconfigurations.</p>
+    <a href="/scan" class="btn btn-primary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="16"/>
+        <line x1="8" y1="12" x2="16" y2="12"/>
+      </svg>
+      Run First Security Audit
+    </a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

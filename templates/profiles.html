@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block title %}API Profiles — API BugHunter{% endblock %}
+{% block extra_css %}
+<style>
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.p-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 22px;
+  position: relative;
+  transition: all 0.15s ease;
+  display: flex;
+  flex-direction: column;
+}
+.p-card:hover {
+  border-color: var(--border-light);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+.p-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.p-card-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.p-card-name .online-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--success);
+  border-radius: 50%;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+}
+.p-card-url {
+  font-size: 0.8rem;
+  color: #93c5fd;
+  margin-bottom: 14px;
+  font-family: 'JetBrains Mono', monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--bg-sunken);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+}
+.p-card-meta {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  margin-bottom: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.p-card-meta span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.p-card-meta svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text-dim);
+}
+.p-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.empty-profiles {
+  text-align: center;
+  padding: 56px 24px;
+  color: var(--text-muted);
+}
+.empty-profiles .e-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--primary-subtle);
+  border: 1px solid var(--primary-border);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+}
+.empty-profiles .e-icon svg { width: 24px; height: 24px; }
+.empty-profiles p {
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>API Target Profiles</h2>
+    <p class="sub">Save, reuse, and manage API gateway environments and test credentials</p>
+  </div>
+</div>
+
+<div class="alert alert-info">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+  </svg>
+  <div>
+    Profiles and bearer tokens are stored in your local SQLite repository (<code>security_audit.db</code>). Environment profiles allow rapid 1-click execution across different staging or microservice targets.
+  </div>
+</div>
+
+{% if profiles %}
+<div class="card-title" style="margin-bottom:14px">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect width="20" height="8" x="2" y="2" rx="2" ry="2"/>
+    <rect width="20" height="8" x="2" y="14" rx="2" ry="2"/>
+    <line x1="6" x2="6.01" y1="6" y2="6"/>
+    <line x1="6" x2="6.01" y1="18" y2="18"/>
+  </svg>
+  Configured Profiles ({{ profiles | length }})
+</div>
+<div class="profile-grid">
+  {% for p in profiles %}
+  <div class="p-card">
+    <div class="p-card-top">
+      <div class="p-card-name">
+        <span class="online-dot"></span>
+        {{ p.name }}
+      </div>
+      <span class="badge badge-neutral">{{ p.endpoints | length }} Endpoint{% if p.endpoints | length != 1 %}s{% endif %}</span>
+    </div>
+    <div class="p-card-url" title="{{ p.base_url }}">{{ p.base_url }}</div>
+    <div class="p-card-meta">
+      <span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        {% if p.auth_token %}Token Active{% else %}No Global Token{% endif %}
+      </span>
+      <span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        {{ p.updated_at[:10] }}
+      </span>
+    </div>
+    <div class="p-card-actions">
+      <a href="/scan?profile={{ p.name }}" class="btn btn-primary btn-sm" style="flex:1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
+        Launch Audit
+      </a>
+      <form method="POST" style="display:inline">
+        <input type="hidden" name="action" value="delete">
+        <input type="hidden" name="name"   value="{{ p.name }}">
+        <button type="submit" class="btn btn-danger btn-sm"
+                onclick="return confirm('Delete profile \'{{ p.name }}\'?')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          Delete
+        </button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">
+  <div class="empty-profiles">
+    <div class="e-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="20" height="8" x="2" y="2" rx="2" ry="2"/>
+        <rect width="20" height="8" x="2" y="14" rx="2" ry="2"/>
+        <line x1="6" x2="6.01" y1="6" y2="6"/>
+        <line x1="6" x2="6.01" y1="18" y2="18"/>
+      </svg>
+    </div>
+    <h3 style="font-size:1.05rem;color:var(--text-main);margin-bottom:6px">No Saved Profiles Found</h3>
+    <p>Create a target profile below to save endpoint routes, auth tokens, and headers for repeated security tests.</p>
+  </div>
+</div>
+{% endif %}
+
+<div class="panel">
+  <div class="panel-title">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px">
+      <path d="M12 5v14M5 12h14"/>
+    </svg>
+    Create / Update API Profile
+  </div>
+  <form method="POST">
+    <input type="hidden" name="action" value="save">
+
+    <div class="form-row form-row-2">
+      <div class="form-group">
+        <label>Profile Identifier *</label>
+        <input type="text" name="name" id="p_name" placeholder="e.g. mock-api-local or staging-gateway" required>
+        <small>Unique profile handle — saving with an existing name will update the record</small>
+      </div>
+      <div class="form-group">
+        <label>Base URL *</label>
+        <input type="url" name="base_url" id="p_url" placeholder="http://127.0.0.1:5000 or https://api.staging.net" required>
+        <small>Root target origin URL</small>
+      </div>
+    </div>
+
+    <div class="form-row form-row-2">
+      <div class="form-group">
+        <label>Bearer Token <span style="color:var(--text-dim);font-weight:400">(optional)</span></label>
+        <input type="text" name="auth_token" id="p_token" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
+        <small>Authentication token automatically applied to protected endpoints</small>
+      </div>
+      <div class="form-group">
+        <label>Custom Request Headers <span style="color:var(--text-dim);font-weight:400">(JSON object)</span></label>
+        <input type="text" name="headers" id="p_headers" placeholder='{"X-API-Key": "key-xyz", "X-Tenant-ID": "t1"}' value="{}">
+        <small>Extra static headers sent with requests</small>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <label style="margin-bottom:0">Endpoints List <span style="color:var(--text-dim);font-weight:400">(JSON array)</span></label>
+        <button type="button" class="btn btn-ghost btn-xs" onclick="populateMockProfile()">
+          Insert Mock API Preset
+        </button>
+      </div>
+      <textarea name="endpoints" id="p_endpoints" rows="7"
+        placeholder='[
+  {"url": "https://api.example.com/v1/health",    "method": "GET",  "protected": false},
+  {"url": "https://api.example.com/v1/users/me",  "method": "GET",  "protected": true},
+  {"url": "https://api.example.com/v1/messages",  "method": "GET",  "protected": true},
+  {"url": "https://api.example.com/v1/send",      "method": "POST", "protected": true}
+]'>[]</textarea>
+      <small>
+        Each endpoint object accepts <code>url</code>, <code>method</code>, and <code>protected</code> (boolean).
+      </small>
+    </div>
+
+    <div style="display:flex;gap:12px;margin-top:20px">
+      <button type="submit" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        Save Profile
+      </button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function populateMockProfile() {
+  document.getElementById('p_name').value = 'mock-vulnerable-api';
+  document.getElementById('p_url').value = 'http://127.0.0.1:5000';
+  document.getElementById('p_token').value = 'test_token_123';
+  const eps = [
+    {"url": "http://127.0.0.1:5000/api/v1/health", "method": "GET", "protected": false},
+    {"url": "http://127.0.0.1:5000/api/v1/profile", "method": "GET", "protected": true},
+    {"url": "http://127.0.0.1:5000/api/v1/messages", "method": "GET", "protected": true},
+    {"url": "http://127.0.0.1:5000/api/v1/messages/send", "method": "POST", "protected": true},
+    {"url": "http://127.0.0.1:5000/api/v1/admin/stats", "method": "GET", "protected": true}
+  ];
+  document.getElementById('p_endpoints').value = JSON.stringify(eps, null, 2);
+}
+</script>
+{% endblock %}
