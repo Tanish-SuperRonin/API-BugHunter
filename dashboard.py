@@ -31,7 +31,8 @@ def _headers_from_profile(profile):
         h.setdefault("Authorization", f"Bearer {profile['auth_token']}")
     return h
 def _run_scan(target_url, profile, modules, rl_config, jwt_token,
-              allowed_methods, fuzz_cats, endpoints_override):
+              allowed_methods, fuzz_cats, endpoints_override, bola_config=None,
+              jwt_validation_url=""):
     """
     Core scan runner called by both the web form and the API endpoint.
     Returns scan_id.
@@ -95,16 +96,18 @@ def _run_scan(target_url, profile, modules, rl_config, jwt_token,
         else:                        failed += 1
 
     if "BOLA / IDOR Detection" in modules:
-        for ep in (endpoints or [{"url": test_url}]):
-            token = ep.get("token", profile.get("auth_token", ""))
-            r = BOLADetector().detect(ep["url"], token=token,
-                                      extra_headers=extra_headers)
-            for f in r.get("findings", []):
-                f["endpoint"] = ep["url"]
-            save("BOLA", r.get("findings", []))
+        r = BOLADetector().detect(target_url, extra_headers=extra_headers,
+                                  bola_config=bola_config or {}, endpoints=endpoints)
+        if not r.get("findings") and r.get("note"):
+            r["findings"] = [{
+                "status": "INFO", "severity": "INFO", "title": "BOLA test not executed",
+                "endpoint": target_url, "evidence": r["note"], "remediation": "",
+            }]
+        save("BOLA", r.get("findings", []))
 
     if "JWT Analysis" in modules and jwt_token:
-        r = JWTAnalyser().analyse(jwt_token)
+        r = JWTAnalyser().analyse(jwt_token, validation_url=jwt_validation_url,
+                                  extra_headers=extra_headers)
         for f in r.get("findings", []):
             f["endpoint"] = "JWT token"
         save("JWT", r.get("findings", []))
@@ -246,15 +249,22 @@ def scan():
         }
 
         jwt_token      = request.form.get("jwt_token", "").strip()
+        jwt_validation_url = request.form.get("jwt_validation_url", "").strip()
         allowed_methods = [m.strip().upper()
                            for m in request.form.get("allowed_methods", "").split(",")
                            if m.strip()]
         fuzz_cats      = [c.strip()
                           for c in request.form.get("fuzz_categories", "").split(",")
                           if c.strip()]
+        raw_bola = request.form.get("bola_config", "").strip()
+        try:
+            bola_config = json.loads(raw_bola) if raw_bola else {}
+        except Exception:
+            bola_config = {}
 
         scan_id = _run_scan(base_url, profile, modules, rl_config,
-                            jwt_token, allowed_methods, fuzz_cats, endpoints)
+                            jwt_token, allowed_methods, fuzz_cats, endpoints, bola_config,
+                            jwt_validation_url)
         return redirect(url_for("report", scan_id=scan_id))
 
     return render_template("scan.html", profiles=profiles_list)
@@ -330,7 +340,8 @@ def api_scan():
                          data.get("jwt_token", ""),
                          data.get("allowed_methods", []),
                          data.get("fuzz_categories", []),
-                         data.get("endpoints", []))
+                         data.get("endpoints", []), data.get("bola_config", {}),
+                         data.get("jwt_validation_url", ""))
     scan = db.get_scan(scan_id)
     return jsonify(scan)
 @app.route("/api/profiles", methods=["GET"])

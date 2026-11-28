@@ -3,7 +3,8 @@ import json
 import base64
 import html
 from difflib import SequenceMatcher
-from urllib.parse import unquote
+from urllib.parse import unquote, urljoin
+from uuid import uuid4
 import time
 import requests
 import urllib3
@@ -139,7 +140,157 @@ class BOLADetector:
     def __init__(self, timeout=15):
         self.timeout = timeout
 
-    def detect(self, url: str, token: str = "",
+    def _auth_headers(self, extra_headers, user):
+        headers = dict(extra_headers or {})
+        token = (user or {}).get("token", "")
+        if token:
+            name = (user or {}).get("auth_header", "Authorization")
+            headers[name] = token if token.lower().startswith(("bearer ", "basic ")) else f"Bearer {token}"
+        return headers
+
+    @staticmethod
+    def _json_value(value, path):
+        """Read dotted paths (access_token) and JSON pointers (/data/token)."""
+        if not path:
+            return None
+        try:
+            for part in (path.lstrip("/").split("/") if path.startswith("/") else path.split(".")):
+                value = value[int(part)] if isinstance(value, list) else value[part]
+            return value
+        except (KeyError, IndexError, TypeError, ValueError):
+            return None
+
+    def discover_endpoints(self, base_url, extra_headers=None):
+        """Discover object read routes from an OpenAPI/Swagger document."""
+        for suffix in ("/openapi.json", "/swagger.json", "/api/openapi.json", "/v3/api-docs", "/api-docs"):
+            source = urljoin(base_url.rstrip("/") + "/", suffix.lstrip("/"))
+            try:
+                response = requests.get(source, headers=extra_headers or {}, timeout=self.timeout, verify=False)
+                spec = response.json() if response.ok else {}
+            except (requests.RequestException, ValueError):
+                continue
+            api_root = base_url
+            if spec.get("swagger") and spec.get("basePath"):
+                api_root = urljoin(base_url.rstrip("/") + "/", str(spec["basePath"]).lstrip("/"))
+            elif spec.get("openapi") and (spec.get("servers") or [{}])[0].get("url"):
+                server = spec["servers"][0]["url"]
+                api_root = server if server.startswith("http") else urljoin(base_url.rstrip("/") + "/", server.lstrip("/"))
+            routes = []
+            for path, operations in (spec.get("paths") or {}).items():
+                operation = operations.get("get") if isinstance(operations, dict) else None
+                if not isinstance(operation, dict):
+                    continue
+                params = (operations.get("parameters", []) + operation.get("parameters", []))
+                has_object_parameter = "{" in path or any(
+                    isinstance(p, dict) and (p.get("in") == "path" or p.get("name", "").lower() in
+                    ("id", "uuid", "user_id", "object_id", "resource_id")) for p in params)
+                if has_object_parameter:
+                    routes.append({"url": urljoin(api_root.rstrip("/") + "/", path.lstrip("/")), "method": "GET"})
+            if routes:
+                return routes, source
+        return [], None
+
+    def _create_users(self, base_url, config, extra_headers):
+        """Create and log in throw-away A/B accounts only with explicit recipes."""
+        users = {name: dict(config.get(name) or {}) for name in ("user_a", "user_b")}
+        if users["user_a"].get("token") and users["user_b"].get("token"):
+            return users, None
+        registration, login = config.get("registration"), config.get("login")
+        if not isinstance(registration, dict) or not isinstance(login, dict):
+            return users, "Two test-user tokens are required, or supply explicit registration and login recipes."
+        for name in users:
+            nonce = uuid4().hex[:12]
+            values = {"email": f"bola-{name}-{nonce}@example.invalid", "username": f"bola_{name}_{nonce}",
+                      "password": config.get("test_password", "BolaTest!9"), "name": name}
+            try:
+                register_url = urljoin(base_url.rstrip("/") + "/", registration["url"].lstrip("/"))
+                register_body = {k: str(v).format(**values) for k, v in registration.get("body", {}).items()}
+                requests.request(registration.get("method", "POST"), register_url, headers=extra_headers,
+                                 json=register_body, timeout=self.timeout, verify=False)
+                login_url = urljoin(base_url.rstrip("/") + "/", login["url"].lstrip("/"))
+                login_body = {k: str(v).format(**values) for k, v in login.get("body", {}).items()}
+                response = requests.request(login.get("method", "POST"), login_url, headers=extra_headers,
+                                            json=login_body, timeout=self.timeout, verify=False)
+                access_token = self._json_value(response.json(), login.get("token_path", "access_token")) if response.ok else None
+                if not access_token:
+                    return users, f"Could not obtain {name}'s token (HTTP {response.status_code})."
+                users[name] = {"token": str(access_token)}
+            except (requests.RequestException, ValueError, KeyError) as exc:
+                return users, f"Could not create/log in {name}: {exc}"
+        return users, None
+
+    def _create_b_object(self, base_url, object_config, user_b, extra_headers):
+        """Optionally create a B-owned test object from an explicit recipe."""
+        recipe = object_config.get("create")
+        if not isinstance(recipe, dict):
+            return None, None
+        try:
+            create_url = urljoin(base_url.rstrip("/") + "/", recipe["url"].lstrip("/"))
+            response = requests.request(recipe.get("method", "POST"), create_url,
+                headers=self._auth_headers(extra_headers, user_b), json=recipe.get("body", {}),
+                timeout=self.timeout, verify=False)
+            if not response.ok:
+                return None, f"User B's object could not be created (HTTP {response.status_code})."
+            location = response.headers.get("Location")
+            object_id = self._json_value(response.json(), recipe.get("id_path", "id"))
+            object_url = location or object_config.get("url")
+            if object_url and not object_url.startswith("http"):
+                object_url = urljoin(base_url.rstrip("/") + "/", object_url.lstrip("/"))
+            if object_url and object_id is not None:
+                object_url = object_url.replace("{id}", str(object_id)).replace("{object_id}", str(object_id))
+            if not object_url:
+                return None, "Object creation succeeded but no Location header or object.url was supplied."
+            return object_url, None
+        except (requests.RequestException, ValueError, KeyError) as exc:
+            return None, f"User B's object could not be created: {exc}"
+
+    def detect(self, url: str, token: str = "", extra_headers: dict = None,
+               bola_config: dict = None, endpoints: list = None) -> dict:
+        """Confirm BOLA by requesting B's known object while authenticated as A."""
+        config = dict(bola_config or {})
+        if token and not config.get("user_a"):
+            config["user_a"] = {"token": token}
+        base_url = config.get("base_url") or url
+        # Discovery is read-only and runs even before credentials are supplied,
+        # so a base URL alone still produces a useful object-route inventory.
+        discovered, source = self.discover_endpoints(base_url, extra_headers)
+        users, setup_error = self._create_users(base_url, config, dict(extra_headers or {}))
+        if setup_error or not users["user_a"].get("token") or not users["user_b"].get("token"):
+            discovery_note = f" Discovered {len(discovered)} object route(s) in {source}." if source else ""
+            return {"module": "BOLA/IDOR", "url": url, "total": 0, "passed": 0, "failed": 0,
+                    "findings": [], "note": (setup_error or "Two distinct users are required; ID substitution is disabled.") + discovery_note}
+        obj = config.get("object") or {}
+        created_url, object_error = self._create_b_object(base_url, obj, users["user_b"], extra_headers)
+        if object_error:
+            return {"module": "BOLA/IDOR", "url": url, "total": 0, "passed": 0, "failed": 0,
+                    "findings": [], "note": object_error}
+        b_url = created_url or obj.get("b_url") or users["user_b"].get("object_url")
+        if not b_url:
+            hint = f" Found {len(discovered)} OpenAPI object route(s) in {source}." if source else " No OpenAPI object route was found."
+            return {"module": "BOLA/IDOR", "url": url, "total": 0, "passed": 0, "failed": 0, "findings": [],
+                    "note": "Supply object.b_url (a resource owned by user B)." + hint}
+        b_url = b_url if b_url.startswith("http") else urljoin(base_url.rstrip("/") + "/", b_url.lstrip("/"))
+        object_id = obj.get("id") or users["user_b"].get("object_id")
+        if object_id is not None:
+            b_url = b_url.replace("{id}", str(object_id)).replace("{object_id}", str(object_id))
+        try:
+            as_b = requests.get(b_url, headers=self._auth_headers(extra_headers, users["user_b"]), timeout=self.timeout, verify=False)
+            if not as_b.ok:
+                return {"module": "BOLA/IDOR", "url": b_url, "total": 0, "passed": 0, "failed": 0, "findings": [],
+                        "note": f"User B cannot read the configured object (HTTP {as_b.status_code}); ownership was not established."}
+            as_a = requests.get(b_url, headers=self._auth_headers(extra_headers, users["user_a"]), timeout=self.timeout, verify=False)
+        except requests.RequestException as exc:
+            return {"module": "BOLA/IDOR", "url": b_url, "total": 0, "passed": 0, "failed": 0, "findings": [], "error": str(exc)}
+        vulnerable = as_a.status_code < 400 and bool(as_a.content)
+        finding = {"status": "FAIL" if vulnerable else "PASS", "severity": "HIGH" if vulnerable else "INFO",
+                   "title": "Confirmed BOLA: user A accessed user B's object" if vulnerable else "BOLA protection blocked user A from user B's object",
+                   "endpoint": b_url,
+                   "evidence": f"User B GET: HTTP {as_b.status_code}; user A GET: HTTP {as_a.status_code} ({len(as_a.content)}B).",
+                   "remediation": "Enforce object-level authorization: verify the authenticated user owns the object or has an explicit grant." if vulnerable else ""}
+        return {"module": "BOLA/IDOR", "url": b_url, "total": 1, "passed": int(not vulnerable),
+                "failed": int(vulnerable), "findings": [finding], "discovery_source": source}
+
+    def legacy_detect(self, url: str, token: str = "",
                extra_headers: dict = None) -> dict:
         findings = []
         headers  = dict(extra_headers or {})
@@ -243,7 +394,33 @@ class JWTAnalyser:
         "key", "private", "token", "", "null",
     ]
 
-    def analyse(self, token: str) -> dict:
+    @staticmethod
+    def _none_token(payload):
+        header = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').rstrip(b"=").decode()
+        body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).rstrip(b"=").decode()
+        return f"{header}.{body}."
+
+    def _verify_none_acceptance(self, token, payload, validation_url, extra_headers):
+        """Only a protected endpoint accepting a forged token confirms this flaw."""
+        headers = dict(extra_headers or {})
+        for name in list(headers):
+            if name.lower() == "authorization":
+                del headers[name]
+        try:
+            headers["Authorization"] = f"Bearer {token}"
+            baseline = requests.get(validation_url, headers=headers, timeout=15, verify=False)
+            del headers["Authorization"]
+            anonymous = requests.get(validation_url, headers=headers, timeout=15, verify=False)
+            headers["Authorization"] = f"Bearer {self._none_token(payload)}"
+            forged = requests.get(validation_url, headers=headers, timeout=15, verify=False)
+        except requests.RequestException as exc:
+            return None, f"Validation request failed: {exc}"
+        accepted = (baseline.status_code < 400 and anonymous.status_code >= 400 and forged.status_code < 400 and
+                    bool(forged.content) and forged.content == baseline.content)
+        return accepted, f"Valid-token HTTP {baseline.status_code}; anonymous HTTP {anonymous.status_code}; forged alg=none HTTP {forged.status_code}."
+
+    def analyse(self, token: str, validation_url: str = "",
+                extra_headers: dict = None) -> dict:
         findings = []
         token    = token.strip()
 
@@ -267,17 +444,27 @@ class JWTAnalyser:
         alg = header.get("alg", "").upper()
         if alg == "NONE":
             findings.append({
-                "status": "FAIL", "severity": "CRITICAL",
-                "title":  "JWT uses alg=none (signature bypass possible)",
+                "status": "INFO", "severity": "MEDIUM",
+                "title":  "JWT declares alg=none; server acceptance is not verified",
                 "evidence": f"Header: {header}",
                 "remediation": "Reject any JWT with alg=none. Enforce RS256 or HS256.",
             })
+            if validation_url:
+                accepted, evidence = self._verify_none_acceptance(token, payload, validation_url, extra_headers)
+                findings.append({
+                    "status": "FAIL" if accepted else "PASS" if accepted is False else "INFO",
+                    "severity": "CRITICAL" if accepted else "INFO",
+                    "title": "Confirmed alg=none signature bypass" if accepted else "alg=none token rejected by protected endpoint" if accepted is False else "alg=none acceptance test could not run",
+                    "evidence": evidence,
+                    "remediation": "Reject alg=none before claims are processed." if accepted else "",
+                })
         elif alg in ["HS256", "HS384", "HS512"]:
             findings.append({
-                "status": "FAIL", "severity": "MEDIUM",
+                "status": "PASS", "severity": "INFO",
                 "title":  f"Symmetric algorithm {alg} — secret could be brute-forced",
                 "evidence": f"alg: {alg}",
-                "remediation": "Prefer RS256 (asymmetric) for server-to-server JWTs.",
+                "title": f"JWT uses symmetric algorithm {alg}",
+                "remediation": "",
             })
         else:
             findings.append({
@@ -328,11 +515,14 @@ class JWTAnalyser:
             import hmac as _hmac
             import hashlib as _hl
             sign_input = f"{parts[0]}.{parts[1]}".encode()
-            given_sig  = base64.urlsafe_b64decode(parts[2] + "==")
+            digest = {"HS256": _hl.sha256, "HS384": _hl.sha384, "HS512": _hl.sha512}.get(alg)
+            try:
+                given_sig = base64.urlsafe_b64decode(parts[2] + "=" * (-len(parts[2]) % 4))
+            except Exception:
+                given_sig = b""
             for secret in self.WEAK_SECRETS:
-                computed = _hmac.new(secret.encode(),
-                                     sign_input, _hl.sha256).digest()
-                if computed == given_sig:
+                computed = _hmac.new(secret.encode(), sign_input, digest).digest()
+                if _hmac.compare_digest(computed, given_sig):
                     findings.append({
                         "status": "FAIL", "severity": "CRITICAL",
                         "title":  f"JWT signed with weak secret: '{secret}'",

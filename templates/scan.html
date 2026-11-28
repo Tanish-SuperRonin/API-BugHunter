@@ -365,6 +365,25 @@
     </div>
   </div>
 
+  <div class="panel step-container">
+    <div class="step-header">
+      <div class="step-num">02B</div>
+      <div class="step-title">Verified BOLA Test Setup</div>
+      <div class="step-subtitle">Two-user ownership validation</div>
+    </div>
+    <div class="form-group" style="margin-bottom:0">
+      <label>Two-user BOLA configuration (JSON)</label>
+      <textarea name="bola_config" id="f_bola_config" rows="9" placeholder='{
+  "user_a": {"token": "token-for-user-a"},
+  "user_b": {"token": "token-for-user-b"},
+  "object": {"b_url": "/v1/orders/ORDER-OWNED-BY-B"}
+}'></textarea>
+      <small>
+        A finding is reported only if user A can retrieve an object that user B can retrieve first. Leave this blank to use OpenAPI/Swagger discovery only; no ID guessing is performed. To create test users automatically, provide <code>registration</code> and <code>login</code> recipes via the JSON API.
+      </small>
+    </div>
+  </div>
+
   <!-- Step 3: Security Modules Selection -->
   <div class="panel step-container">
     <div class="step-header">
@@ -606,13 +625,18 @@
       <div class="form-group">
         <label>Standalone JWT Token to Analyze <span style="color:var(--text-dim);font-weight:400">(Module 5)</span></label>
         <input type="text" name="jwt_token" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
-        <small>Paste encoded JWT token string to audit cryptographic security</small>
+        <small>Paste an encoded JWT. alg=none is only confirmed when the protected endpoint below accepts a forged token.</small>
       </div>
       <div class="form-group">
-        <label>Expected HTTP Methods <span style="color:var(--text-dim);font-weight:400">(Module 9)</span></label>
-        <input type="text" name="allowed_methods" value="GET,POST" placeholder="GET,POST">
-        <small>Comma-separated methods; alternative verbs returning 2xx will be flagged</small>
+        <label>Protected JWT Validation URL <span style="color:var(--text-dim);font-weight:400">(optional)</span></label>
+        <input type="url" name="jwt_validation_url" placeholder="https://api.example.com/v1/me">
+        <small>Used only to verify whether an alg=none token is actually accepted; do not use a public endpoint.</small>
       </div>
+    </div>
+    <div class="form-group">
+      <label>Expected HTTP Methods <span style="color:var(--text-dim);font-weight:400">(Module 9)</span></label>
+      <input type="text" name="allowed_methods" value="GET,POST" placeholder="GET,POST">
+      <small>Comma-separated methods; alternative verbs returning 2xx will be flagged</small>
     </div>
     <div class="form-group" style="margin-bottom:0">
       <label>Fuzzing Categories <span style="color:var(--text-dim);font-weight:400">(Module 8 — blank executes all categories)</span></label>

@@ -1,5 +1,7 @@
 import requests
 import urllib3
+import re
+from urllib.parse import urlsplit
 urllib3.disable_warnings()
 
 SECURITY_HEADERS = {
@@ -18,10 +20,6 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": {
         "severity": "MEDIUM",
         "remediation": "Add: X-Content-Type-Options: nosniff"
-    },
-    "X-XSS-Protection": {
-        "severity": "LOW",
-        "remediation": "Add: X-XSS-Protection: 1; mode=block  (legacy browsers)"
     },
     "Referrer-Policy": {
         "severity": "LOW",
@@ -49,6 +47,21 @@ class HeaderAuditor:
     def __init__(self, timeout=15):
         self.timeout = timeout
 
+    @staticmethod
+    def _header_problem(name, value):
+        """Validate security-header values instead of treating presence as safe."""
+        value = (value or "").strip()
+        lower = value.lower()
+        if not value:
+            return "header is empty"
+        if name == "Strict-Transport-Security" and "max-age=" not in lower:
+            return "missing a max-age directive"
+        if name == "X-Frame-Options" and lower not in ("deny", "sameorigin"):
+            return "must be DENY or SAMEORIGIN"
+        if name == "X-Content-Type-Options" and lower != "nosniff":
+            return "must be nosniff"
+        return None
+
     def audit(self, url: str, extra_headers: dict = None) -> dict:
         """
         Audit headers of ANY URL.
@@ -73,12 +86,30 @@ class HeaderAuditor:
 
         # ── Security headers ──────────────────────────────────────────────────
         for name, info in SECURITY_HEADERS.items():
-            if name not in headers:
+            # HSTS is ignored by browsers on HTTP and CSP is usually not
+            # meaningful for a JSON-only API response.
+            if name == "Strict-Transport-Security" and urlsplit(resp.url).scheme != "https":
+                findings.append({"title": "HSTS not applicable over HTTP", "status": "INFO", "severity": "INFO",
+                                 "evidence": "HSTS is evaluated only on HTTPS responses", "remediation": ""})
+                continue
+            if name == "Content-Security-Policy" and "json" in resp.headers.get("Content-Type", "").lower():
+                findings.append({"title": "CSP not evaluated for JSON API response", "status": "INFO", "severity": "INFO",
+                                 "evidence": "Content-Type is JSON", "remediation": ""})
+                continue
+            value = headers.get(name)
+            if value is None:
                 findings.append({
                     "title":       f"Missing security header: {name}",
                     "status":      "FAIL",
                     "severity":    info["severity"],
                     "evidence":    f"Header '{name}' not present in response",
+                    "remediation": info["remediation"],
+                })
+            elif self._header_problem(name, value):
+                findings.append({
+                    "title": f"Unsafe security header value: {name}",
+                    "status": "FAIL", "severity": info["severity"],
+                    "evidence": f"{name}: {value} ({self._header_problem(name, value)})",
                     "remediation": info["remediation"],
                 })
             else:
@@ -92,7 +123,9 @@ class HeaderAuditor:
 
         # ── Information disclosure ─────────────────────────────────────────────
         for name, desc in DISCLOSURE_HEADERS.items():
-            if name in headers:
+            # Product names alone are common proxy metadata. Report only an
+            # explicit version, which is actionable fingerprinting evidence.
+            if name in headers and re.search(r"[0-9]", headers[name]):
                 findings.append({
                     "title":       f"Information disclosure: {name}",
                     "status":      "FAIL",
